@@ -1,29 +1,18 @@
 <template>
-  <div
-    class="fish-reader-page"
-    :style="{ opacity: String(config.bgOpacity) }"
-    @mouseenter="hovering = true"
-    @mouseleave="hovering = false"
-  >
+  <div class="fish-reader-page" :style="{ opacity: String(config.bgOpacity) }">
     <div
       class="fish-read-board"
       :style="{ backgroundColor: paperColor }"
     >
-      <div
-        v-if="chapterStatusText"
-        class="chapter-status"
-        :class="{ visible: hovering }"
-        :title="currentChapterTitle"
-      >
-        {{ chapterStatusText }}
-      </div>
-
       <div
         v-if="config.progressVisible && !config.progressPosition"
         class="progress-left"
         :style="{ color: config.textColor, opacity: 0.7 }"
         @mousedown.stop.prevent="handleDragHandleMouseDown"
       >
+        <span v-if="chapterStatusText" class="progress-tip" role="tooltip">
+          {{ chapterStatusText }}
+        </span>
         {{ progress }}%
       </div>
 
@@ -47,6 +36,9 @@
         :style="{ color: config.textColor, opacity: 0.7 }"
         @mousedown.stop.prevent="handleDragHandleMouseDown"
       >
+        <span v-if="chapterStatusText" class="progress-tip" role="tooltip">
+          {{ chapterStatusText }}
+        </span>
         {{ progress }}%
       </div>
 
@@ -98,7 +90,6 @@ const turning = ref(false)
 const pendingLanding = ref<Landing>(null)
 const dragTipVisible = ref(false)
 const dragArrowClick = ref(false)
-const hovering = ref(false)
 
 let renderedChapterKey = ''
 let dragArrowTimer: ReturnType<typeof setTimeout> | null = null
@@ -145,12 +136,7 @@ const progress = computed(() => {
   return Number(Math.max(0, Math.min(100, value)).toFixed(2))
 })
 
-const currentChapterTitle = computed(() => {
-  const chapter = readerStore.chapters[readerStore.currentIndex]
-  return chapter?.title || ''
-})
-
-/** 鼠标悬停时才显示，默认保持极简；格式与 Fish-book 一致：第 X 章 · 43%。 */
+/** 仅在悬停进度百分比时显示，格式：第 X 章 · 43%。 */
 const chapterStatusText = computed(() => {
   const total = readerStore.chapters.length
   const index = readerStore.currentIndex
@@ -498,34 +484,6 @@ onBeforeUnmount(() => {
   user-select: text;
 }
 
-.chapter-status {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  z-index: 2;
-  max-width: calc(100% - 120px);
-  padding: 2px 10px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgba(15, 17, 22, 0.68);
-  color: #fff;
-  font-size: 11px;
-  line-height: 20px;
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, -4px);
-  backdrop-filter: blur(8px);
-  transition: opacity 0.18s ease, transform 0.18s ease;
-}
-
-.chapter-status.visible {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
 .content {
   width: calc(100vw - 30px);
   flex: 0 1 auto;
@@ -534,6 +492,7 @@ onBeforeUnmount(() => {
 }
 
 .progress {
+  position: relative;
   flex: 0 0 auto;
   margin-right: 24px;
   white-space: nowrap;
@@ -541,10 +500,39 @@ onBeforeUnmount(() => {
 }
 
 .progress-left {
+  position: relative;
   flex: 0 0 auto;
   margin-right: 12px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.progress-tip {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 8px);
+  z-index: 3;
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: rgba(15, 17, 22, 0.86);
+  color: #fff;
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.16s ease;
+}
+
+.progress-left .progress-tip {
+  right: auto;
+  left: calc(100% + 8px);
+}
+
+.progress:hover .progress-tip,
+.progress-left:hover .progress-tip {
+  opacity: 1;
 }
 
 .close {
@@ -607,7 +595,7 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .close-icon,
   .drag-arrow-click,
-  .chapter-status {
+  .progress-tip {
     transition: none;
     animation: none;
   }

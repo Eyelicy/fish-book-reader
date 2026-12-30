@@ -1,6 +1,6 @@
 [package]
 name = "reader-desktop"
-version = "1.0.3"
+version = "1.0.4"
 edition = "2021"
 description = "Fish-book — 以 Fish-book 为体验主题、Reader 为在线书源内核的桌面阅读器"
 publish = false
