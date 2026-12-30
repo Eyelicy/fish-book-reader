@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Fish-book",
+  "productName": "fish-book-ready",
   "bundle": {
     "windows": {
       "nsis": {

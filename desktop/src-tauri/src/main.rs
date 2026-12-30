@@ -585,7 +585,7 @@ fn setup_tray(app: &mut App) -> anyhow::Result<()> {
 
     let _tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
-        .tooltip("Fish-book")
+        .tooltip("fish-book-ready")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {

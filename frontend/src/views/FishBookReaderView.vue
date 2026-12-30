@@ -7,8 +7,8 @@
       <div
         v-if="config.progressVisible && !config.progressPosition"
         class="progress-left"
-        data-tauri-drag-region="deep"
         :style="{ color: config.textColor, opacity: 0.7 }"
+        @mousedown.stop.prevent="handleDragHandleMouseDown"
       >
         {{ progress }}%
       </div>
@@ -16,7 +16,6 @@
       <div
         class="content"
         :style="contentStyle"
-        :data-tauri-drag-region="config.scrollWheelPageLockOfMini ? undefined : 'deep'"
         @mousedown="handleContentMouseDown"
       >
         <div :style="textStyle">
@@ -31,8 +30,8 @@
       <div
         v-if="config.progressVisible && config.progressPosition"
         class="progress"
-        data-tauri-drag-region="deep"
         :style="{ color: config.textColor, opacity: 0.7 }"
+        @mousedown.stop.prevent="handleDragHandleMouseDown"
       >
         {{ progress }}%
       </div>
@@ -276,7 +275,13 @@ async function turnPage(forward: boolean) {
   }
 }
 
-function handleContentMouseDown() {
+function startNativeWindowDrag() {
+  if (!currentWindow) return
+  void currentWindow.startDragging().catch(() => undefined)
+}
+
+function handleContentMouseDown(event: MouseEvent) {
+  if (event.button !== 0) return
   if (config.scrollWheelPageLockOfMini) return
   dragTipVisible.value = true
   dragArrowClick.value = true
@@ -284,6 +289,14 @@ function handleContentMouseDown() {
   dragArrowTimer = setTimeout(() => {
     dragArrowClick.value = false
   }, 500)
+  void nextTick().then(startNativeWindowDrag)
+}
+
+function handleDragHandleMouseDown(event: MouseEvent) {
+  if (event.button !== 0) return
+  dragTipVisible.value = false
+  dragArrowClick.value = false
+  startNativeWindowDrag()
 }
 
 function handleWheel(event: WheelEvent) {
