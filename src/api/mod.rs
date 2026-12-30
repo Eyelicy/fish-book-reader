@@ -207,6 +207,7 @@ pub fn invoke_handler() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + '
         commands::fish_reader::open_fish_reader_window,
         commands::fish_reader::get_fish_reader_book,
         commands::fish_reader::hide_fish_reader_window,
+        commands::fish_reader::confirm_fish_reader_ready,
         commands::fish_reader::set_fish_reader_resizable,
         commands::fish_reader::set_fish_reader_window_bounds,
         commands::fish_reader::configure_fish_reader_shortcuts,

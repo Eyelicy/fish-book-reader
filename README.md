@@ -176,10 +176,10 @@ fish-book/
 
 本项目的 GitHub 仓库为 <https://github.com/Eyelicy/fish-book-reader>。
 
-- 推送 `v*` 标签会触发 GitHub Actions，自动构建 Windows、macOS 和 Linux 发布包并上传到 GitHub Release
+- 推送 `v*` 标签会触发 GitHub Actions，仅构建 Windows x64 安装包与便携包并上传到 GitHub Release
 - 应用启动时默认自动检查本仓库的 Latest Release，也可在“设置 → 检测更新”中手动检查
 - 发现新版本后可应用内下载、校验并自动安装，更新源不会指向 Reader 上游仓库
-- Windows 会自动区分 NSIS 安装版与便携 ZIP，Linux 区分 DEB 与 AppImage
+- Windows 会自动区分 NSIS 安装版与便携 ZIP
 - 可在设置中关闭“自动检查更新”，或忽略某个版本
 
 ## 上游与许可

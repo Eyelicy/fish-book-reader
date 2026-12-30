@@ -302,10 +302,19 @@ async function loadBookIntoWindow(book: Book) {
   pendingLanding.value = null
   errorMessage.value = ''
   try {
-    await readerStore.loadBook(book, false)
+    const loadingTask = readerStore.loadBook(book, false)
+    await nextTick()
+    await confirmReaderWindowReady()
+    await loadingTask
   } catch {
     // loadBook already stores the concrete reason in readerStore.bookLoadError.
   }
+}
+
+async function confirmReaderWindowReady() {
+  if (!isTauriRuntime() || !isSeparateWindow) return
+  await nextTick()
+  await invokeRaw('confirm_fish_reader_ready').catch(() => undefined)
 }
 
 async function hideReaderWindow() {
@@ -389,6 +398,9 @@ onMounted(async () => {
     unlisteners.push(await listen('fish-reader-prev', () => { void turnPage(false) }))
     unlisteners.push(await listen<Book>('fish-reader-book', (event) => {
       void loadBookIntoWindow(event.payload)
+    }))
+    unlisteners.push(await listen('fish-reader-opened', () => {
+      if (readerStore.book) void confirmReaderWindowReady()
     }))
     if (currentWindow) {
       unlistenMoved = await currentWindow.onMoved(() => { void saveBoundsFromWindow() })

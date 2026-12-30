@@ -119,7 +119,7 @@ FishBookReaderView
 
 应用更新源绑定到本项目仓库 `Eyelicy/fish-book-reader`：
 
-- GitHub Actions 在 `v*` 标签推送后构建 Windows、macOS、Linux 安装包并发布 Release
+- GitHub Actions 在 `v*` 标签推送后仅构建 Windows x64 安装包与便携包并发布 Release
 - 构建时通过 `FISH_BOOK_UPDATE_REPO` 将实际仓库注入 Rust 更新服务
 - 启动时默认检查本项目 Latest Release，支持手动检查、关闭自动检查、忽略版本
 - 下载后校验文件大小、格式与 Windows 便携包结构，再执行安装或便携替换

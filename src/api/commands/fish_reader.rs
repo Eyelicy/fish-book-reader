@@ -351,6 +351,7 @@ pub fn open_fish_reader_window(
         }
     }
     let _ = app.emit_to(FISH_READER_WINDOW_LABEL, "fish-reader-book", &book);
+    let _ = app.emit_to(FISH_READER_WINDOW_LABEL, "fish-reader-opened", ());
     let _ = window.unminimize();
     window.show().map_err(|error| error.to_string())?;
     let _ = window.set_focus();
@@ -358,8 +359,19 @@ pub fn open_fish_reader_window(
         return Err("Fish-book 阅读窗口存在但未能恢复显示".to_string());
     }
 
+    Ok(())
+}
+
+/// 只有阅读窗前端已经挂载并拿到书籍上下文后，才隐藏主窗口。
+/// 这样安装版即使遇到 WebView2/资源加载失败，也不会出现主窗消失且没有阅读窗。
+#[tauri::command]
+pub fn confirm_fish_reader_ready(app: AppHandle) -> Result<(), String> {
+    let reader = reader_window(&app)?;
+    if !reader.is_visible().unwrap_or(false) {
+        return Err("Fish-book 阅读窗口尚不可见".to_string());
+    }
     if let Some(main) = app.get_webview_window("main") {
-        let _ = main.hide();
+        main.hide().map_err(|error| error.to_string())?;
     }
     Ok(())
 }
