@@ -66,7 +66,7 @@
             <path d="M9 5h4v16H9" />
             <path d="m15 4 3-.8 3.8 15.4-3.8.9Z" />
           </svg>
-          <span class="topbar-btn-label">书源</span>
+          <span class="topbar-btn-label">书源管理</span>
         </button>
         <button
           class="topbar-btn topbar-btn--sidebar-hidden"

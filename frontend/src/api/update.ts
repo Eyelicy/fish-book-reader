@@ -1,6 +1,11 @@
 import { Channel } from '@tauri-apps/api/core'
 import { get, invokeEnvelope, post } from './invoke'
-import type { DesktopUpdateProgress, DesktopUpdateResult, VersionUpdateInfo } from '../types'
+import type {
+  DesktopUpdateProgress,
+  DesktopUpdateResult,
+  ReleaseHistoryItem,
+  VersionUpdateInfo,
+} from '../types'
 
 export function getVersionUpdate(force = false) {
   return get<VersionUpdateInfo>('/getVersionUpdate', {
@@ -10,6 +15,12 @@ export function getVersionUpdate(force = false) {
 
 export function dismissVersionUpdate(version: string) {
   return post<VersionUpdateInfo>('/dismissVersionUpdate', { version }).then((r) => r.data)
+}
+
+export function getReleaseHistory(force = false) {
+  return get<ReleaseHistoryItem[]>('/getReleaseHistory', {
+    params: force ? { force: true } : undefined,
+  }).then((r) => r.data)
 }
 
 export function applyDesktopVersionUpdate(onProgress?: (progress: DesktopUpdateProgress) => void) {

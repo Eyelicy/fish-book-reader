@@ -43,7 +43,7 @@
 
 以下能力直接沿用 Reader：
 
-- `frontend/src/views/ExploreView.vue`：在线书源发现
+- `frontend/src/views/ExploreView.vue`：发现（书源推荐与分类浏览）
 - `frontend/src/views/HomeView.vue`：书架、分组、多源搜索结果
 - `frontend/src/stores/reader.ts`：章节获取、目录、换源、正文净化、缓存与进度
 - `frontend/src/components/SourceManager.vue` 与 `source-manager/`：书源管理
@@ -83,8 +83,8 @@ FishBookReaderView
 | 路径 | 页面 | 来源 |
 | --- | --- | --- |
 | `/dashboard` | 首页工作台 | Fish-book 新增 |
-| `/shelf` | 本地书架 / 搜索结果 | Reader 书架 |
-| `/explore` | 在线书源发现 | Reader 发现 |
+| `/shelf` | 书架 / 搜索结果 | Reader 书架 |
+| `/explore` | 发现 | Reader 发现 |
 | `/tools` | 摸鱼工具箱 | Fish-book 新增，调用 Reader 桌面能力 |
 | `/settings` | Fish-book 阅读设置 | 正式版 v1.5.2 设置项与行为还原 |
 | `/stats` | 阅读统计 | Reader |

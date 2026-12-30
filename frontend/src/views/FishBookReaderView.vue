@@ -1,9 +1,23 @@
 <template>
-  <div class="fish-reader-page" :style="{ opacity: String(config.bgOpacity) }">
+  <div
+    class="fish-reader-page"
+    :style="{ opacity: String(config.bgOpacity) }"
+    @mouseenter="hovering = true"
+    @mouseleave="hovering = false"
+  >
     <div
       class="fish-read-board"
       :style="{ backgroundColor: paperColor }"
     >
+      <div
+        v-if="chapterStatusText"
+        class="chapter-status"
+        :class="{ visible: hovering }"
+        :title="currentChapterTitle"
+      >
+        {{ chapterStatusText }}
+      </div>
+
       <div
         v-if="config.progressVisible && !config.progressPosition"
         class="progress-left"
@@ -84,6 +98,7 @@ const turning = ref(false)
 const pendingLanding = ref<Landing>(null)
 const dragTipVisible = ref(false)
 const dragArrowClick = ref(false)
+const hovering = ref(false)
 
 let renderedChapterKey = ''
 let dragArrowTimer: ReturnType<typeof setTimeout> | null = null
@@ -128,6 +143,19 @@ const progress = computed(() => {
   const value = ((readerStore.currentIndex + readerStore.chapterScrollProgress)
     / readerStore.chapters.length) * 100
   return Number(Math.max(0, Math.min(100, value)).toFixed(2))
+})
+
+const currentChapterTitle = computed(() => {
+  const chapter = readerStore.chapters[readerStore.currentIndex]
+  return chapter?.title || ''
+})
+
+/** 鼠标悬停时才显示，默认保持极简；格式与 Fish-book 一致：第 X 章 · 43%。 */
+const chapterStatusText = computed(() => {
+  const total = readerStore.chapters.length
+  const index = readerStore.currentIndex
+  if (!total || index < 0 || index >= total) return ''
+  return `第 ${index + 1} 章 · ${progress.value}%`
 })
 
 function rgbaFromHex(hex: string, alpha: number) {
@@ -470,6 +498,34 @@ onBeforeUnmount(() => {
   user-select: text;
 }
 
+.chapter-status {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 2;
+  max-width: calc(100% - 120px);
+  padding: 2px 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(15, 17, 22, 0.68);
+  color: #fff;
+  font-size: 11px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -4px);
+  backdrop-filter: blur(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.chapter-status.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
 .content {
   width: calc(100vw - 30px);
   flex: 0 1 auto;
@@ -550,7 +606,8 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .close-icon,
-  .drag-arrow-click {
+  .drag-arrow-click,
+  .chapter-status {
     transition: none;
     animation: none;
   }

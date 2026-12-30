@@ -18,8 +18,8 @@ export interface SidebarPageOption {
 
 export const SIDEBAR_PAGE_OPTIONS: SidebarPageOption[] = [
   { key: 'dashboard', label: '首页', description: 'Fish-book 工作台与继续阅读', section: 'primary' },
-  { key: 'shelf', label: '本地书架', description: '本地书籍、搜索结果与阅读记录', section: 'primary' },
-  { key: 'explore', label: '在线书源', description: 'Reader 书源发现与在线阅读', section: 'primary' },
+  { key: 'shelf', label: '书架', description: '书籍、搜索结果与阅读记录', section: 'primary' },
+  { key: 'explore', label: '发现', description: '书源推荐与分类浏览', section: 'primary' },
   { key: 'tools', label: '摸鱼工具', description: '迷你模式、老板键、窗口伪装', section: 'primary' },
   { key: 'stats', label: '阅读统计', description: '阅读时长、字数与趋势', section: 'reading' },
   { key: 'rss', label: 'RSS 订阅', description: '订阅源与文章阅读', section: 'reading' },

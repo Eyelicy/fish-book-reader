@@ -33,6 +33,13 @@
       </div>
     </div>
 
+    <div v-if="releaseNotes" class="update-notes">
+      <span class="update-notes-title">更新内容</span>
+      <div class="update-notes-body">
+        <ReleaseNotes :notes="releaseNotes" />
+      </div>
+    </div>
+
     <div class="update-actions">
       <button type="button" class="update-btn" :disabled="!appStore.versionUpdate?.releaseUrl" @click="openRelease">
         查看发行页
@@ -78,6 +85,7 @@
 import { computed } from 'vue'
 import { isTauriRuntime } from '../api/transport'
 import { useAppStore } from '../stores/app'
+import ReleaseNotes from './ReleaseNotes.vue'
 
 const appStore = useAppStore()
 const isDesktop = isTauriRuntime()
@@ -108,6 +116,7 @@ const message = computed(() => {
 const showProgress = computed(() => (
   appStore.desktopUpdateLoading || appStore.desktopUpdateProgress?.stage === 'failed'
 ))
+const releaseNotes = computed(() => appStore.versionUpdate?.releaseNotes?.trim() || '')
 const progressWidth = computed(() => {
   if (appStore.desktopUpdateProgress?.stage === 'failed') return '100%'
   const percent = appStore.desktopUpdateProgress?.percent
@@ -146,9 +155,14 @@ function openRelease() {
 
 <style scoped>
 .update-settings-panel {
+  --update-accent-fill: #1677ff;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+[data-theme='dark'] .update-settings-panel {
+  --update-accent-fill: #258cff;
 }
 
 .update-switch-row {
@@ -157,9 +171,9 @@ function openRelease() {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 13px;
-  border: 1px solid #2d323b;
+  border: 1px solid var(--color-border-light);
   border-radius: 8px;
-  background: #1b1e25;
+  background: var(--color-bg);
 }
 
 .update-switch-row div {
@@ -169,14 +183,14 @@ function openRelease() {
 }
 
 .update-switch-row strong {
-  color: #cbd2de;
+  color: var(--color-text);
   font-size: 12px;
   font-weight: 600;
 }
 
 .update-switch-row small {
   margin-top: 3px;
-  color: #7f8897;
+  color: var(--color-text-tertiary);
   font-size: 10px;
 }
 
@@ -186,7 +200,7 @@ function openRelease() {
   flex: 0 0 38px;
   padding: 3px;
   border-radius: 99px;
-  background: #363b45;
+  background: var(--color-border);
 }
 
 .update-switch i {
@@ -194,16 +208,17 @@ function openRelease() {
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: #aeb5c1;
+  background: var(--color-text-inverse);
+  box-shadow: 0 1px 2px rgba(15, 30, 60, 0.24);
   transition: transform 150ms ease, background 150ms ease;
 }
 
 .update-switch.on {
-  background: #258cff;
+  background: var(--update-accent-fill);
 }
 
 .update-switch.on i {
-  background: #fff;
+  background: var(--color-text-inverse);
   transform: translateX(17px);
 }
 
@@ -212,30 +227,52 @@ function openRelease() {
   flex-direction: column;
   gap: 4px;
   padding: 12px 13px;
-  border: 1px solid #2d323b;
+  border: 1px solid var(--color-border-light);
   border-radius: 8px;
-  background: #171a20;
+  background: var(--color-bg);
 }
 
 .update-status > span {
-  color: #d4dae4;
+  color: var(--color-text);
   font-size: 12px;
   font-weight: 600;
 }
 
 .update-status > small {
-  color: #858e9d;
+  color: var(--color-text-tertiary);
   font-size: 10.5px;
   line-height: 1.6;
 }
 
 .update-status.available {
-  border-color: rgba(37, 140, 255, 0.35);
-  background: rgba(37, 140, 255, 0.07);
+  border-color: color-mix(in srgb, var(--update-accent-fill) 35%, transparent);
+  background: color-mix(in srgb, var(--update-accent-fill) 7%, transparent);
 }
 
 .update-status.error {
-  border-color: rgba(217, 67, 67, 0.35);
+  border-color: color-mix(in srgb, var(--color-danger) 35%, transparent);
+}
+
+.update-notes {
+  overflow: hidden;
+  border: 1px solid var(--color-border-light);
+  border-radius: 8px;
+  background: var(--color-bg);
+}
+
+.update-notes-title {
+  display: block;
+  padding: 10px 13px 0;
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.update-notes-body {
+  max-height: 220px;
+  padding: 6px 13px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .update-actions {
@@ -248,25 +285,25 @@ function openRelease() {
   min-height: 32px;
   padding: 0 12px;
   border-radius: 4px;
-  color: #bcc4d0;
-  background: #292d35;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-sunken);
   font-size: 10.5px;
   font-weight: 560;
 }
 
 .update-btn:hover:not(:disabled) {
-  color: #fff;
-  background: #343944;
+  color: var(--color-text);
+  background: var(--color-bg-hover);
 }
 
 .update-btn.primary {
   color: #fff;
-  background: #258cff;
+  background: var(--update-accent-fill);
 }
 
 .update-btn.danger {
   color: #fff;
-  background: #d94343;
+  background: var(--color-danger);
 }
 
 .update-btn:disabled {
@@ -281,25 +318,25 @@ function openRelease() {
   height: 5px;
   overflow: hidden;
   border-radius: 99px;
-  background: #2c313b;
+  background: var(--color-bg-sunken);
 }
 
 .update-progress-track i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #258cff;
+  background: var(--update-accent-fill);
   transition: width 180ms ease;
 }
 
 .update-progress.failed .update-progress-track i {
-  background: #d94343;
+  background: var(--color-danger);
 }
 
 .update-progress small {
   display: block;
   margin-top: 5px;
-  color: #8a93a2;
+  color: var(--color-text-tertiary);
   font-size: 9.5px;
 }
 </style>

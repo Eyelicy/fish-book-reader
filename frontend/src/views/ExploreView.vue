@@ -5,7 +5,7 @@
          换行的控件栏"要吃掉约 250px, 窗口模式下书籍区只剩一半。 -->
     <header class="explore-toolbar">
       <div class="toolbar-primary">
-        <h1 class="view-title">在线书源</h1>
+        <h1 class="view-title">发现</h1>
 
         <div class="source-selector" v-if="store.exploreSources.length > 0">
           <select

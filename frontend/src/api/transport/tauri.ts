@@ -115,6 +115,7 @@ export const COMMAND_BY_PATH: Record<string, string> = {
   '/reader3/openWebdavFolder': 'open_webdav_folder',
   '/reader3/getVersionUpdate': 'get_version_update',
   '/reader3/dismissVersionUpdate': 'dismiss_version_update',
+  '/reader3/getReleaseHistory': 'get_release_history',
 }
 
 

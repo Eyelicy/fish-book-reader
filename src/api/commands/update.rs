@@ -26,6 +26,11 @@ pub struct DismissVersionUpdateRequest {
     pub version: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ReleaseHistoryQuery {
+    pub force: Option<bool>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopUpdateResult {
@@ -76,6 +81,21 @@ pub async fn dismiss_version_update(
     let info = state.update_service.dismiss(&version).await?;
     Ok(ApiResponse::ok(
         serde_json::to_value(info).map_err(|err| AppError::BadRequest(err.to_string()))?,
+    ))
+}
+
+#[tauri::command]
+pub async fn get_release_history(
+    state: tauri::State<'_, AppState>,
+    req: ReleaseHistoryQuery,
+) -> Result<ApiResponse<Value>, AppError> {
+    let releases = state
+        .update_service
+        .release_history(req.force.unwrap_or(false))
+        .await?;
+    Ok(ApiResponse::ok(
+        serde_json::to_value(releases)
+            .map_err(|err| AppError::BadRequest(err.to_string()))?,
     ))
 }
 

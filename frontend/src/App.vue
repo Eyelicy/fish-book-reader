@@ -69,6 +69,12 @@
     />
     <ConfirmDialog />
     <UpdateProgressDialog />
+    <WhatsNewDialog
+      v-if="whatsNewRelease"
+      :release="whatsNewRelease"
+      :previous-version="whatsNewPreviousVersion"
+      @close="whatsNewRelease = null"
+    />
     <ContextMenu />
 
     <!-- Toast notifications -->
@@ -91,7 +97,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -104,6 +110,7 @@ import AppBottomNav from './components/AppBottomNav.vue'
 import AppSidebar from './components/AppSidebar.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import UpdateProgressDialog from './components/UpdateProgressDialog.vue'
+import WhatsNewDialog from './components/WhatsNewDialog.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import TitleBar from './components/TitleBar.vue'
 import AppRouterView from './components/AppRouterView.vue'
@@ -114,6 +121,13 @@ import { resetFullscreenIntent, toggleAppFullscreen } from './composables/useApp
 import { resolveHotkeyAction, type HotkeyActionId } from './utils/readerHotkeys'
 import { matchesShortcut } from './utils/bossKey'
 import { useDelayedMount } from './utils/delayedMount'
+import { getReleaseHistory } from './api/update'
+import type { ReleaseHistoryItem } from './types'
+import {
+  buildFallbackRelease,
+  findReleaseForVersion,
+  shouldShowWhatsNew,
+} from './utils/releaseNotes'
 
 // 管理弹窗按需异步加载，关闭后延迟卸载释放实例。
 const SettingsDrawer = defineAsyncComponent(() => import('./components/SettingsDrawer.vue'))
@@ -128,6 +142,31 @@ const appStore = useAppStore()
 const shelfStore = useBookshelfStore()
 const readerStore = useReaderStore()
 const sourceStore = useSourceStore()
+
+const LAST_RUN_VERSION_KEY = 'fish-book-last-run-version'
+const whatsNewRelease = ref<ReleaseHistoryItem | null>(null)
+const whatsNewPreviousVersion = ref<string | null>(null)
+
+/** 版本升级后首次启动展示当前版本的发布说明；首次安装不打扰。 */
+async function checkWhatsNew() {
+  try {
+    const currentVersion = __APP_VERSION__
+    const previousVersion = localStorage.getItem(LAST_RUN_VERSION_KEY)
+    localStorage.setItem(LAST_RUN_VERSION_KEY, currentVersion)
+    if (!shouldShowWhatsNew(previousVersion, currentVersion)) return
+    whatsNewPreviousVersion.value = previousVersion
+    let release: ReleaseHistoryItem | undefined
+    try {
+      const history = await getReleaseHistory(false)
+      release = findReleaseForVersion(history, currentVersion)
+    } catch {
+      release = undefined
+    }
+    whatsNewRelease.value = release ?? buildFallbackRelease(currentVersion)
+  } catch {
+    // localStorage 不可用时跳过，不影响正常使用。
+  }
+}
 
 const settingsDrawerMounted = useDelayedMount(() => appStore.showSettingsDrawer)
 const sourceManagerMounted = useDelayedMount(() => appStore.showSourceManager)
@@ -288,6 +327,7 @@ const stopTitlebarHeightSync = watch(
 onMounted(() => {
   if (!('__TAURI_INTERNALS__' in window) || getCurrentWindow().label === 'main') {
     void appStore.runStartupVersionCheck()
+    void checkWhatsNew()
   }
   void appStore.applyBossKey().catch(() => undefined)
   void appStore.detectBorderlessKind()

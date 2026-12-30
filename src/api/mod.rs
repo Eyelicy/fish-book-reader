@@ -162,6 +162,7 @@ pub fn invoke_handler() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + '
         deep_link::read_remote_text_file,
         commands::update::get_version_update,
         commands::update::dismiss_version_update,
+        commands::update::get_release_history,
         commands::update::apply_desktop_update,
         commands::update::cancel_desktop_update,
         commands::user::save_user_config,

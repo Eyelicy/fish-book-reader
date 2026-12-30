@@ -127,13 +127,13 @@ const primaryItems: NavItem[] = [
   },
   {
     key: 'shelf',
-    label: '本地书架',
+    label: '书架',
     path: '/shelf',
     paths: ['M4.5 4.5A2.5 2.5 0 0 1 7 2h12', 'M4.5 4.5V20a2 2 0 0 0 2 2h12.5', 'M8 7h8M8 11h8M8 15h5'],
   },
   {
     key: 'explore',
-    label: '在线书源',
+    label: '发现',
     path: '/explore',
     paths: ['M12 3a9 9 0 1 0 9 9', 'm16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3 6.3-2.1z'],
   },
@@ -185,6 +185,32 @@ function toggleTheme() {
 
 <style scoped>
 .app-sidebar {
+  --sb-bg-from: #ffffff;
+  --sb-bg-to: #eef3fb;
+  --sb-glow: rgba(22, 119, 255, 0.12);
+  --sb-border: #e1e8f2;
+  --sb-text: #4e5c73;
+  --sb-brand-text: #182033;
+  --sb-brand-sub: #7a879c;
+  --sb-section: #7a879c;
+  --sb-item-text: #4e5c73;
+  --sb-item-hover-text: #182033;
+  --sb-item-hover-bg: rgba(22, 47, 86, 0.05);
+  --sb-active-text: #1677ff;
+  --sb-active-bg-from: rgba(22, 119, 255, 0.13);
+  --sb-active-bg-to: rgba(22, 119, 255, 0.03);
+  --sb-active-border: rgba(22, 119, 255, 0.2);
+  --sb-active-bar: #1677ff;
+  --sb-active-glow: rgba(22, 119, 255, 0.4);
+  --sb-badge-text: #1677ff;
+  --sb-badge-bg: rgba(22, 119, 255, 0.1);
+  --sb-divider: rgba(21, 40, 72, 0.08);
+  --sb-kbd-border: rgba(21, 40, 72, 0.12);
+  --sb-kbd-text: #6b788e;
+  --sb-kbd-bg: rgba(21, 40, 72, 0.03);
+  --sb-toggle: #5f6e84;
+  --sb-toggle-hover: #1677ff;
+  --sb-version: #8a96a8;
   position: relative;
   z-index: 5;
   width: 224px;
@@ -193,12 +219,41 @@ function toggleTheme() {
   display: flex;
   flex-direction: column;
   padding: 18px 14px 14px;
-  color: #a9b2c3;
+  color: var(--sb-text);
   background:
-    radial-gradient(circle at 24px 24px, rgba(0, 138, 255, 0.16), transparent 28%),
-    linear-gradient(180deg, #171b24 0%, #11141b 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.055);
+    radial-gradient(circle at 24px 24px, var(--sb-glow), transparent 28%),
+    linear-gradient(180deg, var(--sb-bg-from) 0%, var(--sb-bg-to) 100%);
+  border-right: 1px solid var(--sb-border);
   box-sizing: border-box;
+}
+
+[data-theme='dark'] .app-sidebar {
+  --sb-bg-from: #171b24;
+  --sb-bg-to: #11141b;
+  --sb-glow: rgba(0, 138, 255, 0.16);
+  --sb-border: rgba(255, 255, 255, 0.055);
+  --sb-text: #a9b2c3;
+  --sb-brand-text: #f5f8ff;
+  --sb-brand-sub: #68758b;
+  --sb-section: #5f6a7d;
+  --sb-item-text: #929db0;
+  --sb-item-hover-text: #eaf2ff;
+  --sb-item-hover-bg: rgba(255, 255, 255, 0.045);
+  --sb-active-text: #5cb5ff;
+  --sb-active-bg-from: rgba(0, 138, 255, 0.18);
+  --sb-active-bg-to: rgba(0, 138, 255, 0.055);
+  --sb-active-border: rgba(40, 155, 255, 0.18);
+  --sb-active-bar: #008aff;
+  --sb-active-glow: rgba(0, 138, 255, 0.75);
+  --sb-badge-text: #9dccff;
+  --sb-badge-bg: rgba(0, 138, 255, 0.13);
+  --sb-divider: rgba(255, 255, 255, 0.065);
+  --sb-kbd-border: rgba(255, 255, 255, 0.1);
+  --sb-kbd-text: #5f6b7e;
+  --sb-kbd-bg: rgba(255, 255, 255, 0.025);
+  --sb-toggle: #6f7b8f;
+  --sb-toggle-hover: #cfe6ff;
+  --sb-version: #4f5a6c;
 }
 
 .sidebar-brand {
@@ -222,7 +277,7 @@ function toggleTheme() {
 }
 
 .brand-copy strong {
-  color: #f5f8ff;
+  color: var(--sb-brand-text);
   font-size: 18px;
   font-weight: 690;
   letter-spacing: -0.02em;
@@ -230,7 +285,7 @@ function toggleTheme() {
 
 .brand-copy span {
   margin-top: 5px;
-  color: #68758b;
+  color: var(--sb-brand-sub);
   font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -247,7 +302,7 @@ function toggleTheme() {
 
 .nav-section-label {
   padding: 4px 12px 7px;
-  color: #5f6a7d;
+  color: var(--sb-section);
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.12em;
@@ -268,7 +323,7 @@ function toggleTheme() {
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: 11px;
-  color: #929db0;
+  color: var(--sb-item-text);
   background: transparent;
   text-align: left;
   text-decoration: none;
@@ -277,8 +332,8 @@ function toggleTheme() {
 }
 
 .nav-item:hover {
-  color: #eaf2ff;
-  background: rgba(255, 255, 255, 0.045);
+  color: var(--sb-item-hover-text);
+  background: var(--sb-item-hover-bg);
 }
 
 .nav-item:active {
@@ -286,9 +341,9 @@ function toggleTheme() {
 }
 
 .nav-item.active {
-  color: #5cb5ff;
-  background: linear-gradient(90deg, rgba(0, 138, 255, 0.18), rgba(0, 138, 255, 0.055));
-  border-color: rgba(40, 155, 255, 0.18);
+  color: var(--sb-active-text);
+  background: linear-gradient(90deg, var(--sb-active-bg-from), var(--sb-active-bg-to));
+  border-color: var(--sb-active-border);
 }
 
 .nav-item.active::before {
@@ -299,8 +354,8 @@ function toggleTheme() {
   bottom: 10px;
   width: 3px;
   border-radius: 0 4px 4px 0;
-  background: #008aff;
-  box-shadow: 0 0 14px rgba(0, 138, 255, 0.75);
+  background: var(--sb-active-bar);
+  box-shadow: 0 0 14px var(--sb-active-glow);
 }
 
 .nav-icon {
@@ -327,8 +382,8 @@ function toggleTheme() {
 .nav-badge {
   padding: 1px 7px;
   border-radius: 999px;
-  color: #9dccff;
-  background: rgba(0, 138, 255, 0.13);
+  color: var(--sb-badge-text);
+  background: var(--sb-badge-bg);
   font-size: 10px;
 }
 
@@ -337,15 +392,15 @@ function toggleTheme() {
   flex-direction: column;
   gap: 4px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.065);
+  border-top: 1px solid var(--sb-divider);
 }
 
 .footer-action kbd {
   padding: 2px 5px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--sb-kbd-border);
   border-radius: 5px;
-  color: #5f6b7e;
-  background: rgba(255, 255, 255, 0.025);
+  color: var(--sb-kbd-text);
+  background: var(--sb-kbd-bg);
   font: 9px/1.4 var(--font-body);
 }
 
@@ -362,13 +417,13 @@ function toggleTheme() {
   align-items: center;
   gap: 6px;
   padding: 5px 0;
-  color: #6f7b8f;
+  color: var(--sb-toggle);
   font-size: 11px;
   transition: color 160ms ease;
 }
 
 .theme-toggle:hover {
-  color: #cfe6ff;
+  color: var(--sb-toggle-hover);
 }
 
 .theme-toggle svg {
@@ -377,7 +432,7 @@ function toggleTheme() {
 }
 
 .version {
-  color: #4f5a6c;
+  color: var(--sb-version);
   font-size: 10px;
 }
 

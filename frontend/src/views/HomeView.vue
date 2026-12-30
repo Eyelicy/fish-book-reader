@@ -11,7 +11,7 @@
       <!-- Shelf Header -->
       <div class="shelf-header">
         <h1 class="shelf-title">
-          本地书架
+          书架
         </h1>
         <div class="shelf-actions">
           <template v-if="shelfStore.editMode">

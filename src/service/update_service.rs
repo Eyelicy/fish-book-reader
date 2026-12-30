@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use reqwest::header::{ACCEPT, USER_AGENT};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
@@ -15,7 +16,11 @@ use crate::util::time::now_ts;
 const APP_NAMESPACE: &str = "_app";
 const UPDATE_CACHE_NAME: &str = "version-update-cache";
 const UPDATE_PREFERENCES_NAME: &str = "version-update-preferences";
+const RELEASE_HISTORY_CACHE_NAME: &str = "release-history-cache";
 const DEFAULT_UPDATE_REPOSITORY: &str = "Eyelicy/fish-book-reader";
+const RELEASE_HISTORY_LIMIT: usize = 20;
+/// 发布历史变化频率远低于版本检查，缓存久一点以节省 GitHub API 限额。
+const RELEASE_HISTORY_CACHE_TTL_MS: i64 = 6 * 60 * 60 * 1000;
 
 fn update_repository() -> &'static str {
     option_env!("FISH_BOOK_UPDATE_REPO")
@@ -30,6 +35,14 @@ fn latest_release_url() -> String {
         update_repository()
     )
 }
+
+fn release_history_url() -> String {
+    format!(
+        "https://api.github.com/repos/{}/releases?per_page={}",
+        update_repository(),
+        RELEASE_HISTORY_LIMIT
+    )
+}
 /// GitHub API 的镜像前缀。检查版本本身也可能遇到 api.github.com 被阻断或限流，
 /// 因此不能只给下载阶段加镜像。候选按可用性排序，返回内容仍走同一套 JSON 解析
 /// 与版本号校验。
@@ -38,6 +51,10 @@ fn latest_release_url() -> String {
 const RELEASE_API_MIRROR_PREFIXES: &[&str] = &["https://gh-proxy.com/"];
 fn release_api_mirror_url(prefix: &str) -> String {
     format!("{prefix}{}", latest_release_url())
+}
+
+fn release_history_mirror_url(prefix: &str) -> String {
+    format!("{prefix}{}", release_history_url())
 }
 /// 成功检查的缓存有效期。设置抽屉打开时用它展示缓存结果。
 const UPDATE_CACHE_TTL_MS: i64 = 60 * 60 * 1000;
@@ -61,6 +78,12 @@ pub struct GithubRelease {
     pub name: Option<String>,
     pub html_url: String,
     pub published_at: Option<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub draft: bool,
+    #[serde(default)]
+    pub prerelease: bool,
     #[serde(default)]
     pub assets: Vec<GithubAsset>,
 }
@@ -89,12 +112,30 @@ pub struct VersionUpdateInfo {
     pub latest_name: Option<String>,
     pub release_url: Option<String>,
     pub published_at: Option<String>,
+    pub release_notes: Option<String>,
     pub update_available: bool,
     pub should_remind: bool,
     pub dismissed_version: Option<String>,
     pub checked_at: i64,
     pub error: Option<String>,
     pub assets: Vec<GithubAsset>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseHistoryItem {
+    pub tag_name: String,
+    pub name: Option<String>,
+    pub html_url: String,
+    pub published_at: Option<String>,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReleaseHistoryCache {
+    releases: Vec<ReleaseHistoryItem>,
+    checked_at: i64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -171,6 +212,42 @@ impl UpdateService {
         self.check(false).await
     }
 
+    /// 读取 GitHub Releases 的发布历史与发布说明。
+    ///
+    /// 默认复用 6 小时缓存；`force` 用于用户主动点击刷新。网络失败时若有旧缓存
+    /// 仍返回旧内容，避免更新日志页因为一次限流直接变成空白。
+    pub async fn release_history(&self, force: bool) -> Result<Vec<ReleaseHistoryItem>, AppError> {
+        let cache = self.load_release_history_cache().await?;
+        let now = now_ts() * 1000;
+        if !force {
+            if let Some(cached) = cache.as_ref() {
+                if cached.checked_at > 0
+                    && now.saturating_sub(cached.checked_at) < RELEASE_HISTORY_CACHE_TTL_MS
+                {
+                    return Ok(cached.releases.clone());
+                }
+            }
+        }
+        match self.fetch_release_history().await {
+            Ok(releases) => {
+                let next = ReleaseHistoryCache {
+                    releases: releases.clone(),
+                    checked_at: now,
+                };
+                self.docs
+                    .set_value(APP_NAMESPACE, RELEASE_HISTORY_CACHE_NAME, &next)
+                    .await?;
+                Ok(releases)
+            }
+            Err(error) => {
+                if let Some(cached) = cache.filter(|item| !item.releases.is_empty()) {
+                    return Ok(cached.releases);
+                }
+                Err(AppError::BadRequest(error))
+            }
+        }
+    }
+
     async fn fetch_latest_release(&self) -> Result<GithubRelease, String> {
         // 镜像优先: GitHub API 直连在国内网络下容易被阻断或限流，
         // 先走镜像能显著减少“检查更新失败 / 转圈很久”的情况。
@@ -201,6 +278,39 @@ impl UpdateService {
         Err(last_error)
     }
 
+    async fn fetch_release_history(&self) -> Result<Vec<ReleaseHistoryItem>, String> {
+        for prefix in RELEASE_API_MIRROR_PREFIXES {
+            let url = release_history_mirror_url(prefix);
+            if let Ok(releases) = self
+                .fetch_json::<Vec<GithubRelease>>(&url, self.http.client())
+                .await
+            {
+                return Ok(map_release_history(releases));
+            }
+        }
+
+        let mut last_error = match self
+            .fetch_json::<Vec<GithubRelease>>(&release_history_url(), self.http.client())
+            .await
+        {
+            Ok(releases) => return Ok(map_release_history(releases)),
+            Err(error) => error,
+        };
+        if self.http.active_proxy().is_some() {
+            if let Ok(direct) = self.http.client_direct() {
+                match self
+                    .fetch_json::<Vec<GithubRelease>>(&release_history_url(), direct)
+                    .await
+                {
+                    Ok(releases) => return Ok(map_release_history(releases)),
+                    Err(error) => last_error = error,
+                }
+            }
+        }
+
+        Err(last_error)
+    }
+
     async fn fetch_release_with(&self, client: reqwest::Client) -> Result<GithubRelease, String> {
         self.fetch_release_url(&latest_release_url(), client).await
     }
@@ -210,8 +320,16 @@ impl UpdateService {
         release_url: &str,
         client: reqwest::Client,
     ) -> Result<GithubRelease, String> {
+        self.fetch_json::<GithubRelease>(release_url, client).await
+    }
+
+    async fn fetch_json<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        client: reqwest::Client,
+    ) -> Result<T, String> {
         let response = client
-            .get(release_url)
+            .get(url)
             .header(ACCEPT, "application/vnd.github+json")
             .header(
                 USER_AGENT,
@@ -225,7 +343,7 @@ impl UpdateService {
             return Err(format_github_api_error(status, response).await);
         }
         response
-            .json::<GithubRelease>()
+            .json::<T>()
             .await
             .map_err(|err| err.to_string())
     }
@@ -386,6 +504,34 @@ impl UpdateService {
             serde_json::from_value(value).map_err(|err| AppError::BadRequest(err.to_string()))?;
         Ok(Some(cache))
     }
+
+    async fn load_release_history_cache(
+        &self,
+    ) -> Result<Option<ReleaseHistoryCache>, AppError> {
+        let Some(value) = self
+            .docs
+            .get_value(APP_NAMESPACE, RELEASE_HISTORY_CACHE_NAME)
+            .await?
+        else {
+            return Ok(None);
+        };
+        serde_json::from_value(value).map_err(|err| AppError::BadRequest(err.to_string()))
+    }
+}
+
+fn map_release_history(releases: Vec<GithubRelease>) -> Vec<ReleaseHistoryItem> {
+    releases
+        .into_iter()
+        .filter(|release| !release.draft && !release.prerelease)
+        .take(RELEASE_HISTORY_LIMIT)
+        .map(|release| ReleaseHistoryItem {
+            tag_name: release.tag_name,
+            name: release.name,
+            html_url: release.html_url,
+            published_at: release.published_at,
+            notes: release.body.unwrap_or_default(),
+        })
+        .collect()
 }
 
 /// 把 GitHub API 的失败响应转成带原因的错误信息:
@@ -466,6 +612,7 @@ pub fn build_update_info(
     let published_at = release
         .as_ref()
         .and_then(|release| release.published_at.clone());
+    let release_notes = release.as_ref().and_then(|release| release.body.clone());
     let assets = release
         .as_ref()
         .map(|release| release.assets.clone())
@@ -477,6 +624,7 @@ pub fn build_update_info(
         latest_name: release.as_ref().and_then(|release| release.name.clone()),
         release_url: release.as_ref().map(|release| release.html_url.clone()),
         published_at,
+        release_notes,
         update_available,
         should_remind: update_available && !dismissed_latest,
         dismissed_version,

@@ -239,21 +239,36 @@
           <div class="chapter-section" v-if="chapters.length > 0">
             <div class="chapter-heading">
               <h3>目录 ({{ chapters.length }})</h3>
-              <span
-                v-if="shownCatalogSourceName || chapterSourceName"
-                class="chapter-source-status"
-                role="status"
-                :title="shownCatalogSourceName || chapterSourceName"
-              >
-                {{ shownCatalogSourceName || chapterSourceName }}
-              </span>
+              <div class="chapter-heading-actions">
+                <span
+                  v-if="shownCatalogSourceName || chapterSourceName"
+                  class="chapter-source-status"
+                  role="status"
+                  :title="shownCatalogSourceName || chapterSourceName"
+                >
+                  {{ shownCatalogSourceName || chapterSourceName }}
+                </span>
+                <button
+                  v-if="currentChapterIndex >= 0"
+                  type="button"
+                  class="locate-current-btn"
+                  :title="locateButtonTitle"
+                  @click="scrollToCurrentChapter"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <circle cx="12" cy="12" r="6.5" />
+                    <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+                  </svg>
+                  <span>定位当前章</span>
+                </button>
+              </div>
             </div>
-            <div class="chapter-list">
+            <div ref="chapterListRef" class="chapter-list">
               <div
                 v-for="(chapter, i) in displayChapters"
                 :key="chapter.url"
                 class="chapter-item"
-                :class="{ current: i === (book as Book).durChapterIndex }"
+                :class="{ current: i === currentChapterIndex, 'locate-flash': i === locateFlashIndex }"
                 @click="readChapter(i)"
               >
                 <span class="chapter-index">{{ i + 1 }}</span>
@@ -261,7 +276,7 @@
               </div>
             </div>
             <button
-              v-if="chapters.length > 50 && !showAllChapters"
+              v-if="chapters.length > CHAPTER_PREVIEW_COUNT && !showAllChapters"
               class="show-more-btn"
               @click="showAllChapters = true"
             >
@@ -367,7 +382,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed, nextTick } from 'vue'
+import { ref, watch, computed, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { getChapterList, saveBook, setBookSource, getBookInfo, refreshBookInfo, isUsableCoverUrl } from '../api/bookshelf'
 import BookCover from './BookCover.vue'
@@ -449,6 +464,12 @@ const appStore = useAppStore()
 const chapters = ref<BookChapter[]>([])
 const chaptersLoading = ref(false)
 const showAllChapters = ref(false)
+/** 目录折叠时默认只渲染前 50 章，定位当前章时若超出范围会先展开全部。 */
+const CHAPTER_PREVIEW_COUNT = 50
+const chapterListRef = ref<HTMLElement | null>(null)
+/** 定位后短暂高亮的目标行，帮助眼睛在长列表里快速落点。 */
+const locateFlashIndex = ref(-1)
+let locateFlashTimer: number | null = null
 const sourceCandidates = ref<SearchBook[]>([])
 const sourcesLoading = ref(false)
 const sourcesIncomplete = ref(false)
@@ -511,8 +532,53 @@ const coverRawUrl = computed(() => {
 
 const displayChapters = computed(() => {
   if (showAllChapters.value) return chapters.value
-  return chapters.value.slice(0, 50)
+  return chapters.value.slice(0, CHAPTER_PREVIEW_COUNT)
 })
+
+/** 是否真正读过：仅有默认值 0 不算，避免未读书也高亮第 1 章。 */
+function hasReadingProgress(book: Book): boolean {
+  return (book.durChapterTime ?? 0) > 0
+    || (book.durChapterIndex ?? 0) > 0
+    || Boolean(book.durChapterTitle?.trim())
+}
+
+/** 当前阅读进度所在的书。
+ *
+ *  从搜索结果打开的详情页，props.book 是搜索结果的精简对象、没有阅读进度；
+ *  如果这本书已经在书架里，同一书源的同一条目才有可信的进度。 */
+const progressBook = computed<Book | null>(() => {
+  const base = props.book
+  if (!base) return null
+  if (hasReadingProgress(base) || selectedSource.value) return base
+  return shelfStore.books.find((item) => (
+    item.bookUrl === base.bookUrl && sourceKey(item.origin) === sourceKey(base.origin)
+  )) ?? base
+})
+
+/** 当前阅读章节在已加载目录中的下标；没有进度或目录里找不到时为 -1。 */
+const currentChapterIndex = computed(() => {
+  const book = progressBook.value
+  if (!book || !hasReadingProgress(book)) return -1
+  const index = book.durChapterIndex
+  if (typeof index !== 'number' || !Number.isInteger(index)) return -1
+  if (index < 0 || index >= chapters.value.length) return -1
+  return index
+})
+
+const locateButtonTitle = computed(() => {
+  const index = currentChapterIndex.value
+  if (index < 0) return ''
+  const title = chapters.value[index]?.title
+  return `定位到当前阅读章节：${title || `第 ${index + 1} 章`}`
+})
+
+function clearLocateFlash() {
+  if (locateFlashTimer !== null) {
+    window.clearTimeout(locateFlashTimer)
+    locateFlashTimer = null
+  }
+  locateFlashIndex.value = -1
+}
 
 /** 简介是否展开。书源的 `intro` 往往是一整块信息(最新/点击/评分/简介),
  *  收起时给足行数, 需要时再展开看全文。 */
@@ -673,6 +739,7 @@ function canonicalSourceOrigin(origin: string): string {
 function resetDetailState() {
   closeSourceSSE()
   showAllChapters.value = false
+  clearLocateFlash()
   chapters.value = []
   sourceCandidates.value = []
   selectedSource.value = null
@@ -983,6 +1050,7 @@ function selectSource(candidate: SearchBook) {
   selectedSource.value = candidate
   chapters.value = []
   showAllChapters.value = false
+  clearLocateFlash()
   chapterError.value = ''
   loadedCatalogIdentity.value = ''
   void loadChaptersFor(candidate.bookUrl, candidate.origin, detailLoadId, detailKey.value)
@@ -1490,6 +1558,39 @@ async function startReading() {
   router.push('/reader')
 }
 
+/** 把目录列表滚到当前阅读章节并居中，必要时先展开被折叠的章节。 */
+async function scrollToCurrentChapter() {
+  const index = currentChapterIndex.value
+  if (index < 0) return
+  if (!showAllChapters.value && index >= CHAPTER_PREVIEW_COUNT) {
+    showAllChapters.value = true
+  }
+  await nextTick()
+  const list = chapterListRef.value
+  const row = list?.querySelectorAll<HTMLElement>('.chapter-item')[index]
+  if (!list || !row) return
+  const listRect = list.getBoundingClientRect()
+  const rowRect = row.getBoundingClientRect()
+  const centeredTop = list.scrollTop + (rowRect.top - listRect.top)
+    - (list.clientHeight - rowRect.height) / 2
+  const reduceMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  list.scrollTo({
+    top: Math.max(0, centeredTop),
+    behavior: reduceMotion ? 'auto' : 'smooth',
+  })
+  // 先清再设，保证连续点击同一条目时高亮动画也能重新播放。
+  clearLocateFlash()
+  await nextTick()
+  locateFlashIndex.value = index
+  locateFlashTimer = window.setTimeout(() => {
+    locateFlashIndex.value = -1
+    locateFlashTimer = null
+  }, 1600)
+}
+
+onBeforeUnmount(clearLocateFlash)
+
 /** 打开指定章节。
  *
  *  先把目标章号写进传入的书(阅读页靠它决定初始章), 再立刻跳转 —— 目录抓取与正文
@@ -1969,6 +2070,48 @@ async function removeFromShelf() {
 .chapter-heading h3 {
   min-width: 0;
   margin: 0;
+  flex-shrink: 0;
+}
+
+.chapter-heading-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.chapter-heading-actions .chapter-source-status {
+  max-width: min(55%, 180px);
+}
+
+.locate-current-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 2px var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 40%, var(--color-border-light));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  transition: background var(--duration-fast), border-color var(--duration-fast);
+}
+
+.locate-current-btn:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
+}
+
+.locate-current-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 
 .chapter-source-status {
@@ -2054,6 +2197,25 @@ async function removeFromShelf() {
 .chapter-item.current {
   color: var(--color-primary);
   background: var(--color-primary-bg);
+}
+
+.chapter-item.locate-flash {
+  animation: chapter-locate-flash 1.4s ease-out;
+}
+
+@keyframes chapter-locate-flash {
+  0% {
+    box-shadow: inset 0 0 0 2px var(--color-primary);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter-item.locate-flash {
+    animation: none;
+  }
 }
 
 .chapter-index {

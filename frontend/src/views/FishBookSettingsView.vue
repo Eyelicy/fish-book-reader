@@ -328,11 +328,58 @@
           </div>
         </div>
 
-        <div v-else class="tab-panel simple-panel">
-          <div class="setting-card">
-            <h2>更新日志</h2>
-            <p><strong>1.0.0</strong>：还原 Fish-book 独立透明阅读窗、固定字数分页、全局快捷键、滚动翻页、自动翻页、窗口记忆、配置分享与完整阅读设置。</p>
+        <div v-else-if="activeTab === 'changelog'" class="tab-panel simple-panel changelog-panel">
+          <div class="changelog-toolbar">
+            <div>
+              <h2>更新日志</h2>
+              <p>内容实时读取自 GitHub Releases。</p>
+            </div>
+            <button
+              type="button"
+              class="link-btn"
+              :disabled="releaseHistoryLoading"
+              @click="loadReleaseHistory(true)"
+            >
+              {{ releaseHistoryLoading ? '加载中…' : '刷新' }}
+            </button>
           </div>
+          <div v-if="releaseHistoryLoading && releaseHistory.length === 0" class="setting-card changelog-state">
+            正在读取发布记录…
+          </div>
+          <div v-else-if="releaseHistoryError && releaseHistory.length === 0" class="setting-card changelog-state">
+            <p>{{ releaseHistoryError }}</p>
+            <button type="button" class="secondary-action" @click="loadReleaseHistory(true)">重试</button>
+          </div>
+          <template v-else>
+            <p v-if="releaseHistoryError" class="changelog-error">
+              刷新失败：{{ releaseHistoryError }}
+              <button type="button" class="link-btn" @click="loadReleaseHistory(true)">重试</button>
+            </p>
+            <div v-if="releaseHistory.length === 0 && !releaseHistoryLoading" class="setting-card changelog-state">
+              暂无发布记录。
+            </div>
+            <article
+              v-for="release in releaseHistory"
+              :key="release.tagName"
+              class="setting-card release-card"
+            >
+              <header class="release-card-head">
+                <div>
+                  <h2>{{ release.tagName }}</h2>
+                  <p v-if="release.name && release.name !== release.tagName">{{ release.name }}</p>
+                </div>
+                <time v-if="formatReleaseDate(release.publishedAt)" class="release-date">
+                  {{ formatReleaseDate(release.publishedAt) }}
+                </time>
+              </header>
+              <ReleaseNotes :notes="release.notes" />
+              <footer v-if="release.htmlUrl" class="release-card-foot">
+                <a :href="release.htmlUrl" target="_blank" rel="noopener noreferrer">
+                  在 GitHub 查看 <span aria-hidden="true">↗</span>
+                </a>
+              </footer>
+            </article>
+          </template>
         </div>
       </div>
     </div>
@@ -372,8 +419,11 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { invokeRaw } from '../api/invoke'
 import { isTauriRuntime } from '../api/transport'
+import { getReleaseHistory } from '../api/update'
+import ReleaseNotes from '../components/ReleaseNotes.vue'
 import UpdateSettingsPanel from '../components/UpdateSettingsPanel.vue'
 import { useAppStore } from '../stores/app'
+import type { ReleaseHistoryItem } from '../types'
 import {
   DEFAULT_FISH_BOOK_READER_CONFIG,
   decodeFishBookReaderShareConfig,
@@ -385,6 +435,7 @@ import {
   saveFishBookReaderConfig,
   type FishBookReaderConfig,
 } from '../utils/fishBookReader'
+import { formatReleaseDate } from '../utils/releaseNotes'
 import { SIDEBAR_PAGE_OPTIONS } from '../utils/sidebarPages'
 
 type TabKey = 'reader' | 'app' | 'shortcuts' | 'update' | 'changelog'
@@ -415,11 +466,48 @@ const fonts = ref(['微软雅黑', '楷体', '宋体', '黑体', '仿宋', '等�
 const sidebarPageOptions = SIDEBAR_PAGE_OPTIONS
 const shareModal = reactive({ open: false, value: '', copied: false })
 const loadModal = reactive({ open: false, value: '' })
+const releaseHistory = ref<ReleaseHistoryItem[]>([])
+const releaseHistoryLoading = ref(false)
+const releaseHistoryError = ref('')
+let releaseHistoryLoaded = false
+let releaseHistoryRequestId = 0
 
 let applyTimer: ReturnType<typeof setTimeout> | null = null
 
 function switchTab(tab: TabKey) {
   activeTab.value = tab
+  if (tab === 'changelog' && !releaseHistoryLoaded && !releaseHistoryLoading.value) {
+    void loadReleaseHistory(false)
+  }
+}
+
+async function loadReleaseHistory(force = false) {
+  if (releaseHistoryLoading.value) return
+  releaseHistoryLoading.value = true
+  releaseHistoryError.value = ''
+  const requestId = ++releaseHistoryRequestId
+  try {
+    const releases = await getReleaseHistory(force)
+    if (requestId !== releaseHistoryRequestId) return
+    releaseHistory.value = releases
+    releaseHistoryLoaded = true
+  } catch (error) {
+    if (requestId !== releaseHistoryRequestId) return
+    releaseHistoryError.value = (error as Error).message || '更新日志加载失败'
+    // 发布历史接口失败时，用版本检查里已经拿到的发布说明兜底。
+    const latest = appStore.versionUpdate
+    if (releaseHistory.value.length === 0 && latest?.releaseNotes?.trim()) {
+      releaseHistory.value = [{
+        tagName: latest.latestVersion || latest.currentVersion,
+        name: latest.latestName,
+        htmlUrl: latest.releaseUrl || '',
+        publishedAt: latest.publishedAt,
+        notes: latest.releaseNotes,
+      }]
+    }
+  } finally {
+    if (requestId === releaseHistoryRequestId) releaseHistoryLoading.value = false
+  }
 }
 
 function formatShortcut(shortcut: string) {
@@ -445,6 +533,7 @@ async function applyBackendSettings() {
 watch(config, persistAndApply, { deep: true })
 
 onBeforeUnmount(() => {
+  releaseHistoryRequestId += 1
   if (applyTimer) clearTimeout(applyTimer)
   if (config.autoPage && isTauriRuntime()) {
     void invokeRaw('stop_fish_reader_auto_page').catch(() => undefined)
@@ -563,12 +652,79 @@ function selectAll(event: FocusEvent) {
 
 <style scoped>
 .fish-settings-view {
+  --fs-bg: #f3f6fb;
+  --fs-glow: rgba(22, 119, 255, 0.08);
+  --fs-text: #182033;
+  --fs-heading: #182033;
+  --fs-text-secondary: #44526b;
+  --fs-text-muted: #647189;
+  --fs-text-faint: #7b879b;
+  --fs-accent: #1677ff;
+  --fs-accent-fill: #1677ff;
+  --fs-accent-ring: rgba(22, 119, 255, 0.16);
+  --fs-border: #d3dcea;
+  --fs-border-soft: #e3e9f2;
+  --fs-tab-border: #dce4ef;
+  --fs-surface: #ffffff;
+  --fs-card: #ffffff;
+  --fs-swatch-bg: #ffffff;
+  --fs-button: #eaf0f8;
+  --fs-textarea: #f7f9fc;
+  --fs-switch-off: #cbd5e3;
+  --fs-switch-knob: #ffffff;
+  --fs-check-border: #b6c3d6;
+  --fs-tip-bg: #e8f2ff;
+  --fs-tip-text: #2a5a94;
+  --fs-code: #1677ff;
+  --fs-divider: rgba(21, 40, 72, 0.08);
+  --fs-modal-mask: rgba(15, 23, 42, 0.38);
+  --fs-modal-bg: #ffffff;
+  --fs-modal-border: #dde5f0;
+  --fs-modal-shadow: 0 26px 80px rgba(15, 30, 60, 0.22);
+  --fs-on-accent: #ffffff;
+  --fs-danger: #d14949;
+  --fs-knob-shadow: 0 1px 3px rgba(15, 30, 60, 0.22);
   height: 100%;
   overflow: auto;
   background:
-    radial-gradient(circle at 80% 0%, rgba(24, 118, 255, 0.06), transparent 30%),
-    #14171d;
-  color: #d8dde6;
+    radial-gradient(circle at 80% 0%, var(--fs-glow), transparent 30%),
+    var(--fs-bg);
+  color: var(--fs-text);
+}
+
+[data-theme='dark'] .fish-settings-view {
+  --fs-bg: #14171d;
+  --fs-glow: rgba(24, 118, 255, 0.06);
+  --fs-text: #d8dde6;
+  --fs-heading: #b8bdc8;
+  --fs-text-secondary: #abb1bd;
+  --fs-text-muted: #8f96a3;
+  --fs-text-faint: #7e8592;
+  --fs-accent: #258cff;
+  --fs-accent-fill: #258cff;
+  --fs-accent-ring: rgba(37, 140, 255, 0.16);
+  --fs-border: #3a3f49;
+  --fs-border-soft: #292e37;
+  --fs-tab-border: #2a2e36;
+  --fs-surface: #1d2026;
+  --fs-card: #191c22;
+  --fs-swatch-bg: #24272e;
+  --fs-button: #292c33;
+  --fs-textarea: #15181d;
+  --fs-switch-off: #30343c;
+  --fs-switch-knob: #a8adb7;
+  --fs-check-border: #4a505a;
+  --fs-tip-bg: #16263d;
+  --fs-tip-text: #b4cbee;
+  --fs-code: #68b4ff;
+  --fs-divider: rgba(255, 255, 255, 0.065);
+  --fs-modal-mask: rgba(0, 0, 0, 0.62);
+  --fs-modal-bg: #1b1d22;
+  --fs-modal-border: rgba(255, 255, 255, 0.1);
+  --fs-modal-shadow: 0 26px 80px rgba(0, 0, 0, 0.48);
+  --fs-on-accent: #ffffff;
+  --fs-danger: #d94343;
+  --fs-knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 .settings-scroll {
@@ -579,7 +735,7 @@ function selectAll(event: FocusEvent) {
 
 .settings-scroll > h1 {
   margin: 0 0 13px;
-  color: #b8bdc8;
+  color: var(--fs-heading);
   font-size: 25px;
   font-weight: 720;
   letter-spacing: 0.02em;
@@ -593,19 +749,19 @@ function selectAll(event: FocusEvent) {
   display: flex;
   align-items: center;
   gap: 26px;
-  border-bottom: 1px solid #2a2e36;
+  border-bottom: 1px solid var(--fs-tab-border);
 }
 
 .settings-tabs button {
   position: relative;
   padding: 12px 0 13px;
-  color: #8f96a3;
+  color: var(--fs-text-muted);
   font-size: 13px;
   font-weight: 560;
 }
 
 .settings-tabs button.active {
-  color: #258cff;
+  color: var(--fs-accent);
 }
 
 .settings-tabs button.active::after {
@@ -615,7 +771,7 @@ function selectAll(event: FocusEvent) {
   bottom: -1px;
   left: 0;
   height: 2px;
-  background: #258cff;
+  background: var(--fs-accent);
 }
 
 .tab-panel {
@@ -637,7 +793,7 @@ function selectAll(event: FocusEvent) {
   width: 112px;
   flex: 0 0 112px;
   padding-top: 7px;
-  color: #abb1bd;
+  color: var(--fs-text-secondary);
   font-size: 12.5px;
   text-align: right;
   box-sizing: border-box;
@@ -646,7 +802,7 @@ function selectAll(event: FocusEvent) {
 .row-current {
   display: block;
   margin-top: 4px;
-  color: #258cff;
+  color: var(--fs-accent);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -679,15 +835,15 @@ function selectAll(event: FocusEvent) {
   align-items: center;
   flex: 0 0 88px;
   padding: 0 8px 0 10px;
-  border: 1px solid #3a3f49;
+  border: 1px solid var(--fs-border);
   border-radius: 5px;
-  background: #1d2026;
+  background: var(--fs-surface);
   box-sizing: border-box;
 }
 
 .word-count-input:focus-within {
-  border-color: #258cff;
-  box-shadow: 0 0 0 2px rgba(37, 140, 255, 0.14);
+  border-color: var(--fs-accent);
+  box-shadow: 0 0 0 2px var(--fs-accent-ring);
 }
 
 .word-count-input input {
@@ -697,7 +853,7 @@ function selectAll(event: FocusEvent) {
   padding: 0;
   border: 0;
   outline: 0;
-  color: #d7dde7;
+  color: var(--fs-text);
   background: transparent;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -706,7 +862,7 @@ function selectAll(event: FocusEvent) {
 
 .word-count-input span {
   margin-left: 4px;
-  color: #7f8795;
+  color: var(--fs-text-faint);
   font-size: 10px;
 }
 
@@ -725,7 +881,7 @@ function selectAll(event: FocusEvent) {
   height: 5px;
   margin: 0;
   border-radius: 99px;
-  accent-color: #258cff;
+  accent-color: var(--fs-accent-fill);
   cursor: pointer;
 }
 
@@ -735,7 +891,7 @@ function selectAll(event: FocusEvent) {
   bottom: 3px;
   left: 8px;
   height: 20px;
-  color: #7e8592;
+  color: var(--fs-text-faint);
   font-size: 10.5px;
 }
 
@@ -754,7 +910,7 @@ function selectAll(event: FocusEvent) {
 }
 
 .slider-marks .recommended {
-  color: #7f8694;
+  color: var(--fs-text-faint);
 }
 
 .color-pair {
@@ -769,7 +925,7 @@ function selectAll(event: FocusEvent) {
   align-items: center;
   padding: 0 8px;
   border-radius: 4px;
-  background: #24272e;
+  background: var(--fs-swatch-bg);
   box-sizing: border-box;
 }
 
@@ -789,7 +945,7 @@ function selectAll(event: FocusEvent) {
   margin-left: 6px;
   border: 0;
   outline: 0;
-  color: #d2d8e2;
+  color: var(--fs-text);
   background: transparent;
   font: 11px/1 Consolas, monospace;
   text-transform: uppercase;
@@ -797,7 +953,7 @@ function selectAll(event: FocusEvent) {
 
 .inline-label {
   margin: 0 10px 0 7px;
-  color: #aeb4bf;
+  color: var(--fs-text-secondary);
   font-size: 12px;
 }
 
@@ -811,7 +967,7 @@ function selectAll(event: FocusEvent) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #abb1bd;
+  color: var(--fs-text-secondary);
   font-size: 12px;
   cursor: pointer;
 }
@@ -828,23 +984,23 @@ function selectAll(event: FocusEvent) {
   height: 15px;
   display: inline-grid;
   place-items: center;
-  border: 1px solid #4a505a;
+  border: 1px solid var(--fs-check-border);
   border-radius: 3px;
-  background: #1d2027;
+  background: var(--fs-surface);
   box-sizing: border-box;
 }
 
 .check-line input:checked + .custom-check {
-  border-color: #258cff;
-  background: #258cff;
+  border-color: var(--fs-accent-fill);
+  background: var(--fs-accent-fill);
 }
 
 .check-line input:checked + .custom-check::after {
   content: '';
   width: 7px;
   height: 4px;
-  border-bottom: 2px solid #fff;
-  border-left: 2px solid #fff;
+  border-bottom: 2px solid var(--fs-on-accent);
+  border-left: 2px solid var(--fs-on-accent);
   transform: translateY(-1px) rotate(-45deg);
 }
 
@@ -853,7 +1009,7 @@ function selectAll(event: FocusEvent) {
   align-items: center;
   gap: 8px;
   margin-left: 16px;
-  color: #aeb4bf;
+  color: var(--fs-text-secondary);
   font-size: 12px;
 }
 
@@ -864,7 +1020,7 @@ function selectAll(event: FocusEvent) {
   align-items: center;
   padding: 2px;
   border-radius: 99px;
-  background: #30343c;
+  background: var(--fs-switch-off);
   box-sizing: border-box;
   transition: background 140ms ease;
 }
@@ -873,16 +1029,16 @@ function selectAll(event: FocusEvent) {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #a8adb7;
+  background: var(--fs-switch-knob);
   transition: transform 140ms ease, background 140ms ease;
 }
 
 .text-switch.on .switch-track {
-  background: #258cff;
+  background: var(--fs-accent-fill);
 }
 
 .text-switch.on .switch-track i {
-  background: #fff;
+  background: var(--fs-on-accent);
   transform: translateX(13px);
 }
 
@@ -893,8 +1049,8 @@ function selectAll(event: FocusEvent) {
   place-items: center;
   margin-left: 1px;
   border-radius: 50%;
-  color: #fff;
-  background: #258cff;
+  color: var(--fs-on-accent);
+  background: var(--fs-accent-fill);
   font: 700 10px/1 Georgia, serif;
 }
 
@@ -906,9 +1062,9 @@ function selectAll(event: FocusEvent) {
   height: 34px;
   display: flex;
   align-items: center;
-  border: 1px solid #373b44;
+  border: 1px solid var(--fs-border);
   border-radius: 5px;
-  background: #1d2026;
+  background: var(--fs-surface);
   overflow: hidden;
 }
 
@@ -918,14 +1074,14 @@ function selectAll(event: FocusEvent) {
   padding: 0 12px;
   border: 0;
   outline: 0;
-  color: #d6dbe4;
+  color: var(--fs-text);
   background: transparent;
   font-size: 12px;
 }
 
 .number-box span {
   padding: 0 12px 0 4px;
-  color: #8e95a2;
+  color: var(--fs-text-muted);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -935,24 +1091,24 @@ function selectAll(event: FocusEvent) {
   min-width: 55px;
   padding: 0 16px;
   border-radius: 4px;
-  color: #fff;
-  background: #258cff;
+  color: var(--fs-on-accent);
+  background: var(--fs-accent-fill);
   font-size: 12px;
 }
 
 .auto-start-btn.running {
-  background: #d94343;
+  background: var(--fs-danger);
 }
 
 .font-control select {
   width: 300px;
   height: 34px;
   padding: 0 30px 0 11px;
-  border: 1px solid #373b44;
+  border: 1px solid var(--fs-border);
   border-radius: 5px;
   outline: 0;
-  color: #c9cfd9;
-  background: #1d2026;
+  color: var(--fs-text);
+  background: var(--fs-surface);
   font-size: 12px;
 }
 
@@ -960,7 +1116,7 @@ function selectAll(event: FocusEvent) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #258cff;
+  color: var(--fs-accent);
   font-size: 11px;
 }
 
@@ -970,7 +1126,7 @@ function selectAll(event: FocusEvent) {
 
 .link-btn {
   margin-left: 10px;
-  color: #258cff;
+  color: var(--fs-accent);
   font-size: 11.5px;
 }
 
@@ -991,13 +1147,13 @@ function selectAll(event: FocusEvent) {
 }
 
 .primary-action {
-  color: #fff;
-  background: #258cff;
+  color: var(--fs-on-accent);
+  background: var(--fs-accent-fill);
 }
 
 .secondary-action {
-  color: #bfc5cf;
-  background: #292c33;
+  color: var(--fs-text-secondary);
+  background: var(--fs-button);
 }
 
 .tip-banner {
@@ -1007,8 +1163,8 @@ function selectAll(event: FocusEvent) {
   margin-top: 24px;
   padding: 14px 16px;
   border-radius: 3px;
-  color: #b4cbee;
-  background: #16263d;
+  color: var(--fs-tip-text);
+  background: var(--fs-tip-bg);
   font-size: 12px;
 }
 
@@ -1019,8 +1175,8 @@ function selectAll(event: FocusEvent) {
   place-items: center;
   flex: 0 0 17px;
   border-radius: 50%;
-  color: #fff;
-  background: #258cff;
+  color: var(--fs-on-accent);
+  background: var(--fs-accent-fill);
   font: 700 11px/1 Georgia, serif;
 }
 
@@ -1034,9 +1190,9 @@ function selectAll(event: FocusEvent) {
 .setting-card {
   max-width: 520px;
   padding: 18px;
-  border: 1px solid #292e37;
+  border: 1px solid var(--fs-border-soft);
   border-radius: 9px;
-  background: #191c22;
+  background: var(--fs-card);
 }
 
 .setting-card h2 {
@@ -1046,13 +1202,13 @@ function selectAll(event: FocusEvent) {
 
 .setting-card p {
   margin: 0 0 14px;
-  color: #959daa;
+  color: var(--fs-text-muted);
   font-size: 12px;
   line-height: 1.7;
 }
 
 .setting-card code {
-  color: #68b4ff;
+  color: var(--fs-code);
   font: 11px/1.4 Consolas, monospace;
 }
 
@@ -1071,7 +1227,7 @@ function selectAll(event: FocusEvent) {
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.065);
+  border-top: 1px solid var(--fs-divider);
 }
 
 .sidebar-page-row > span {
@@ -1081,14 +1237,14 @@ function selectAll(event: FocusEvent) {
 }
 
 .sidebar-page-row strong {
-  color: #cbd2de;
+  color: var(--fs-text);
   font-size: 12px;
   font-weight: 600;
 }
 
 .sidebar-page-row small {
   margin-top: 2px;
-  color: #7f8897;
+  color: var(--fs-text-faint);
   font-size: 10px;
 }
 
@@ -1099,7 +1255,7 @@ function selectAll(event: FocusEvent) {
   flex: 0 0 38px;
   padding: 3px;
   border-radius: 99px;
-  background: #343943;
+  background: var(--fs-switch-off);
   transition: background 140ms ease;
 }
 
@@ -1108,17 +1264,17 @@ function selectAll(event: FocusEvent) {
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: #aeb5c1;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  background: var(--fs-switch-knob);
+  box-shadow: var(--fs-knob-shadow);
   transition: transform 150ms ease, background 150ms ease;
 }
 
 .sidebar-page-switch.on {
-  background: #258cff;
+  background: var(--fs-accent-fill);
 }
 
 .sidebar-page-switch.on i {
-  background: #fff;
+  background: var(--fs-on-accent);
   transform: translateX(17px);
 }
 
@@ -1133,7 +1289,7 @@ function selectAll(event: FocusEvent) {
   justify-content: space-between;
   gap: 20px;
   margin-bottom: 14px;
-  color: #abb1bd;
+  color: var(--fs-text-secondary);
   font-size: 12px;
 }
 
@@ -1141,21 +1297,126 @@ function selectAll(event: FocusEvent) {
   width: 220px;
   height: 33px;
   padding: 0 11px;
-  border: 1px solid #3a3f49;
+  border: 1px solid var(--fs-border);
   border-radius: 4px;
   outline: 0;
-  color: #d0d6e0;
-  background: #1d2026;
+  color: var(--fs-text);
+  background: var(--fs-surface);
   font-size: 12px;
 }
 
 .shortcut-row input:focus {
-  border-color: #258cff;
-  box-shadow: 0 0 0 2px rgba(37, 140, 255, 0.16);
+  border-color: var(--fs-accent);
+  box-shadow: 0 0 0 2px var(--fs-accent-ring);
 }
 
 .shortcuts-panel .settings-actions {
   margin-left: 0;
+}
+
+.changelog-panel {
+  gap: 14px;
+}
+
+.changelog-toolbar {
+  max-width: 620px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.changelog-toolbar h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.changelog-toolbar p {
+  margin: 0;
+  color: var(--fs-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.changelog-toolbar .link-btn {
+  margin-left: 0;
+  flex-shrink: 0;
+}
+
+.changelog-state {
+  max-width: 620px;
+  color: var(--fs-text-muted);
+  font-size: 12px;
+}
+
+.changelog-state p {
+  margin: 0 0 10px;
+}
+
+.changelog-error {
+  max-width: 620px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--fs-text-muted);
+  font-size: 12px;
+}
+
+.changelog-error .link-btn {
+  margin-left: 0;
+}
+
+.release-card {
+  max-width: 620px;
+}
+
+.setting-card.release-card {
+  max-width: 620px;
+}
+
+.release-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.setting-card .release-card-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.setting-card .release-card-head p {
+  margin: 2px 0 0;
+  color: var(--fs-text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.release-date {
+  flex-shrink: 0;
+  padding-top: 3px;
+  color: var(--fs-text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.release-card-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fs-divider);
+}
+
+.release-card-foot a {
+  color: var(--fs-accent);
+  font-size: 11.5px;
+  text-decoration: none;
+}
+
+.release-card-foot a:hover {
+  text-decoration: underline;
 }
 
 .modal-mask {
@@ -1165,17 +1426,17 @@ function selectAll(event: FocusEvent) {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(0, 0, 0, 0.62);
+  background: var(--fs-modal-mask);
   backdrop-filter: blur(3px);
 }
 
 .fish-modal {
   width: min(520px, 100%);
   padding: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--fs-modal-border);
   border-radius: 11px;
-  background: #1b1d22;
-  box-shadow: 0 26px 80px rgba(0, 0, 0, 0.48);
+  background: var(--fs-modal-bg);
+  box-shadow: var(--fs-modal-shadow);
 }
 
 .fish-modal header {
@@ -1187,13 +1448,13 @@ function selectAll(event: FocusEvent) {
 }
 
 .fish-modal header button {
-  color: #8e95a2;
+  color: var(--fs-text-muted);
   font-size: 20px;
 }
 
 .modal-highlight {
   margin: 0 0 11px;
-  color: #258cff;
+  color: var(--fs-accent);
   font-size: 13px;
   text-align: center;
 }
@@ -1203,11 +1464,11 @@ function selectAll(event: FocusEvent) {
   min-height: 150px;
   resize: vertical;
   padding: 10px;
-  border: 1px solid #363b45;
+  border: 1px solid var(--fs-border);
   border-radius: 5px;
   outline: 0;
-  color: #cfd5df;
-  background: #15181d;
+  color: var(--fs-text);
+  background: var(--fs-textarea);
   font: 11px/1.55 Consolas, monospace;
   box-sizing: border-box;
 }

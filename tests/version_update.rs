@@ -17,6 +17,9 @@ fn dismissed_latest_release_remains_update_without_reminder() {
         name: Some("v1.0.6".to_string()),
         html_url: "https://github.com/hadc188/reader/releases/tag/v1.0.6".to_string(),
         published_at: Some("2026-05-15T08:00:00Z".to_string()),
+        body: Some("- 修复阅读窗拖动\n- 支持动态更新日志".to_string()),
+        draft: false,
+        prerelease: false,
         assets: Vec::new(),
     };
     let preferences = UpdatePreferences {
@@ -35,4 +38,20 @@ fn dismissed_latest_release_remains_update_without_reminder() {
     assert!(!info.should_remind);
     assert_eq!(info.latest_version.as_deref(), Some("v1.0.6"));
     assert_eq!(info.dismissed_version.as_deref(), Some("v1.0.6"));
+    assert_eq!(
+        info.release_notes.as_deref(),
+        Some("- 修复阅读窗拖动\n- 支持动态更新日志")
+    );
+}
+
+#[test]
+fn old_cached_release_without_body_still_deserializes() {
+    let release: GithubRelease = serde_json::from_str(
+        r#"{"tag_name":"v1.0.5","name":"v1.0.5","html_url":"https://github.com/example/releases/tag/v1.0.5","published_at":null,"assets":[]}"#,
+    )
+    .unwrap();
+    assert_eq!(release.tag_name, "v1.0.5");
+    assert!(release.body.is_none());
+    assert!(!release.draft);
+    assert!(!release.prerelease);
 }

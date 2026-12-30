@@ -224,12 +224,21 @@ export interface VersionUpdateInfo {
   latestName: string | null
   releaseUrl: string | null
   publishedAt: string | null
+  releaseNotes?: string | null
   updateAvailable: boolean
   shouldRemind: boolean
   dismissedVersion: string | null
   checkedAt: number
   error: string | null
   assets: VersionUpdateAsset[]
+}
+
+export interface ReleaseHistoryItem {
+  tagName: string
+  name: string | null
+  htmlUrl: string
+  publishedAt: string | null
+  notes: string
 }
 
 export interface DesktopUpdateResult {

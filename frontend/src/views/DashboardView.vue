@@ -73,7 +73,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20M4 5.5V19a2 2 0 0 0 2 2h14M8 7h8M8 11h8" /></svg>
           </span>
           <span class="stat-copy">
-            <small>本地书架</small>
+            <small>书架</small>
             <strong>{{ shelfStore.books.length }}</strong>
             <em>本藏书</em>
           </span>
@@ -97,7 +97,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9" /><path d="m16 8-2 6-6 2 2-6 6-2Z" /></svg>
           </span>
           <span class="stat-copy">
-            <small>在线书源</small>
+            <small>书源管理</small>
             <strong>{{ enabledSourceCount }}</strong>
             <em>已启用</em>
           </span>
@@ -109,7 +109,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M3 12h18" /><circle cx="12" cy="12" r="9" /></svg>
           </span>
           <span class="stat-copy">
-            <small>书海发现</small>
+            <small>发现</small>
             <strong>{{ discoverableSourceCount }}</strong>
             <em>个入口</em>
           </span>
@@ -172,11 +172,11 @@
             </div>
             <div>
               <strong>书架还是空的</strong>
-              <p>导入 TXT / EPUB / PDF，或者用 Reader 在线书源搜一本喜欢的书。</p>
+              <p>导入 TXT / EPUB / PDF，或者到发现页用书源搜一本喜欢的书。</p>
             </div>
             <div class="empty-actions">
               <button type="button" class="primary-btn" @click="go('/shelf')">导入本地书</button>
-              <button type="button" class="secondary-btn" @click="go('/explore')">逛逛书源</button>
+              <button type="button" class="secondary-btn" @click="go('/explore')">去发现</button>
             </div>
           </div>
         </section>
@@ -194,7 +194,7 @@
               <span class="shortcut-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20M4 5.5V19a2 2 0 0 0 2 2h14M8 7h9M8 11h6" /></svg>
               </span>
-              <strong>管理书源</strong>
+              <strong>书源管理</strong>
               <small>导入、订阅、调试</small>
             </button>
             <button type="button" class="shortcut-card cyan" @click="go('/tools')">
@@ -222,7 +222,7 @@
 
           <div class="engine-note">
             <span class="note-badge">ONLINE</span>
-            <p>在线书源功能由 Reader 提供，支持 Legado JSON 规则、并发搜索、换源、登录与本地缓存。</p>
+            <p>书源能力由 Reader 提供，支持 Legado JSON 规则、并发搜索、换源、登录与本地缓存。</p>
           </div>
         </aside>
       </div>
